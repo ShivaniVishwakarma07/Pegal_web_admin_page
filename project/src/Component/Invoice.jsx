@@ -3900,7 +3900,6 @@
 //     <span className="font-medium text-slate-900">{v}</span>
 //   </div>
 // );
-
 import { useEffect, useMemo, useState } from "react";
 import { API_URL } from "../api";
 import {
@@ -4067,7 +4066,7 @@ export default function Invoice({ onSave }) {
   const [meta, setMeta] = useState(() => ({
     number: "",
     issue: today(),
-    due: addDays(today(), 7),
+    due: "",
     status: "Unpaid",
   }));
 
@@ -4089,10 +4088,10 @@ export default function Invoice({ onSave }) {
   const [items, setItems] = useState([
     {
       id: 1,
-      description: "Website design and development",
+      description: "",
       hsn: "9983",
       qty: 1,
-      price: 15000,
+      price: 0,
       gst: 18,
     },
   ]);
@@ -4239,7 +4238,7 @@ export default function Invoice({ onSave }) {
       return "Add at least one item with a price.";
     }
 
-    if (meta.status !== "Paid" && meta.due < today()) {
+    if (meta.due && meta.status !== "Paid" && meta.due < today()) {
       return "The due date cannot be before today.";
     }
 
@@ -4258,7 +4257,7 @@ export default function Invoice({ onSave }) {
     setMeta({
       number: nextInvoiceNumber,
       issue: today(),
-      due: addDays(today(), 7),
+      due: "",
       status: "Unpaid",
     });
 
@@ -4317,7 +4316,7 @@ export default function Invoice({ onSave }) {
       setMeta({
         number: data.number || "INV-1",
         issue: data.issue ? String(data.issue).slice(0, 10) : today(),
-        due: data.due ? String(data.due).slice(0, 10) : addDays(today(), 7),
+        due: data.due ? String(data.due).slice(0, 10) : "",
         status: data.status || "Unpaid",
       });
 
@@ -4459,6 +4458,7 @@ export default function Invoice({ onSave }) {
 
       const invoice = {
         ...meta,
+        due: meta.due || null,
         status: effectiveStatus,
         number: invoiceNumber,
         client,
@@ -4706,7 +4706,9 @@ export default function Invoice({ onSave }) {
     }
 
     const dueText =
-      meta.status !== "Paid" ? ` Due date: ${fmtDate(meta.due)}.` : "";
+      meta.status !== "Paid" && meta.due
+        ? ` Due date: ${fmtDate(meta.due)}.`
+        : "";
 
     const text = `Hello ${client.name}, here is invoice ${meta.number} from ${business.name} for ${inr(t.total)}.${dueText}${pay.upi ? ` Pay via UPI: ${pay.upi}.` : ""} Thank you.`;
 
@@ -4731,7 +4733,9 @@ export default function Invoice({ onSave }) {
     const subject = `Invoice ${meta.number} - ${business.name}`;
 
     const dueLine =
-      meta.status !== "Paid" ? `Due Date: ${fmtDate(meta.due)}\n` : "";
+      meta.status !== "Paid" && meta.due
+        ? `Due Date: ${fmtDate(meta.due)}\n`
+        : "";
 
     const body = `Hello ${client.name},
 
@@ -5076,7 +5080,7 @@ ${business.name}`;
               </Field>
 
               {effectiveStatus !== "Paid" && (
-                <Field label="Due date">
+                <Field label="Due date (optional)">
                   <input
                     type="date"
                     min={today()}
@@ -5814,7 +5818,7 @@ ${business.name}`;
                       {meta.number}
                     </p>
 
-                    {meta.status !== "Paid" && (
+                    {meta.status !== "Paid" && meta.due && (
                       <p className="text-xs text-slate-500">
                         Due {fmtDate(meta.due)}
                       </p>
