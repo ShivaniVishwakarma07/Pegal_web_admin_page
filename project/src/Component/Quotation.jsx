@@ -1256,6 +1256,7 @@ import { API_URL } from "../api";
 import {
   Plus,
   Trash2,
+  Download,
   Printer,
   Save,
   MessageCircle,
@@ -1442,6 +1443,7 @@ export default function Quotation({ onSave }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [pendingDownloadId, setPendingDownloadId] = useState(null);
 
   const validUntil = addDays(date, VALID_DAYS);
 
@@ -1865,6 +1867,27 @@ export default function Quotation({ onSave }) {
     }
   };
 
+  // Download an already saved quotation from the history table.
+  // It is loaded into the form first, then turned into a PDF once the
+  // printable sheet has been drawn with that quotation's data.
+  const downloadSaved = (quotation) => {
+    editQuotation(quotation);
+    setPendingDownloadId(quotation._id);
+  };
+
+  useEffect(() => {
+    if (!pendingDownloadId || savedQuotationId !== pendingDownloadId) return;
+
+    setPendingDownloadId(null);
+
+    const timer = setTimeout(() => {
+      download();
+    }, 200);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingDownloadId, savedQuotationId]);
+
   const share = async () => {
     const err = valid();
 
@@ -2095,6 +2118,15 @@ ${BUSINESS.name}`;
 
                     <td className="px-3 py-3">
                       <div className="flex items-center justify-center gap-2">
+                        <button
+                          onClick={() => downloadSaved(quotation)}
+                          disabled={downloading}
+                          title="Download PDF"
+                          className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                        >
+                          <Download size={15} />
+                        </button>
+
                         <button
                           onClick={() => editQuotation(quotation)}
                           title="Edit quotation"
