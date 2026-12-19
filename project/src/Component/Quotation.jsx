@@ -1702,7 +1702,9 @@ export default function Quotation({ onSave }) {
     }
   };
 
-  const editQuotation = (quotation) => {
+  // silent: load the quotation into the form without scrolling or showing
+  // the "Editing quotation" message (used by the Download button).
+  const editQuotation = (quotation, { silent = false } = {}) => {
     const linkedClientId =
       typeof quotation.client?.clientId === "object"
         ? quotation.client.clientId?._id
@@ -1740,6 +1742,8 @@ export default function Quotation({ onSave }) {
     );
 
     setGstOn(Boolean(quotation.gstOn));
+
+    if (silent) return;
 
     window.scrollTo({
       top: 0,
@@ -1871,7 +1875,8 @@ export default function Quotation({ onSave }) {
   // It is loaded into the form first, then turned into a PDF once the
   // printable sheet has been drawn with that quotation's data.
   const downloadSaved = (quotation) => {
-    editQuotation(quotation);
+    setMsg(null);
+    editQuotation(quotation, { silent: true });
     setPendingDownloadId(quotation._id);
   };
 
