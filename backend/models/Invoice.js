@@ -198,9 +198,11 @@ const invoiceSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Due date is optional. An invoice can be saved without one.
     due: {
       type: Date,
-      required: true,
+      required: false,
+      default: null,
     },
 
     status: {

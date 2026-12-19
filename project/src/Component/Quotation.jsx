@@ -1441,6 +1441,7 @@ export default function Quotation({ onSave }) {
   const [historyLoading, setHistoryLoading] = useState(true);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const validUntil = addDays(date, VALID_DAYS);
 
@@ -1809,7 +1810,7 @@ export default function Quotation({ onSave }) {
     });
   };
 
-  const download = () => {
+  const download = async () => {
     const err = valid();
 
     if (err) {
@@ -1817,7 +1818,51 @@ export default function Quotation({ onSave }) {
       return;
     }
 
-    window.print();
+    const sheet = document.getElementById("quotation-sheet");
+
+    // Fallback: if the sheet is missing for any reason, use the browser print
+    if (!sheet) {
+      window.print();
+      return;
+    }
+
+    setDownloading(true);
+
+    // The printable sheet is hidden on screen, so draw a copy off-screen
+    // at A4 width and turn that copy into a real PDF file.
+    const holder = document.createElement("div");
+    holder.style.cssText =
+      "position:fixed;left:-10000px;top:0;width:794px;background:#fff;";
+
+    const copy = sheet.cloneNode(true);
+    copy.removeAttribute("id");
+    holder.appendChild(copy);
+    document.body.appendChild(holder);
+
+    try {
+      const { default: html2pdf } = await import("html2pdf.js");
+
+      await html2pdf()
+        .set({
+          margin: [8, 8, 8, 8],
+          filename: `${(number || "quotation").replace(/[^\w.-]+/g, "-")}.pdf`,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+          pagebreak: { mode: ["css", "legacy"] },
+        })
+        .from(copy)
+        .save();
+
+      flash("ok", `Quotation ${number} downloaded.`);
+    } catch (pdfError) {
+      console.error("Quotation PDF error:", pdfError);
+      flash("err", "Could not create the PDF file. Opening print instead.");
+      setTimeout(() => window.print(), 300);
+    } finally {
+      holder.remove();
+      setDownloading(false);
+    }
   };
 
   const share = async () => {
@@ -1943,10 +1988,11 @@ ${BUSINESS.name}`;
 
             <button
               onClick={download}
-              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              disabled={downloading}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
             >
               <Printer size={16} />
-              Download PDF
+              {downloading ? "Preparing..." : "Download PDF"}
             </button>
           </div>
         </div>

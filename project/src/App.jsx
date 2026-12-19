@@ -5,7 +5,7 @@ import Sidebar from "./Component/navbar.jsx"; // your sidebar component
 import Home from "./Component/Home";
 import Invoice from "./Component/Invoice";
 import Quotation from "./Component/Quotation.jsx";
-import Expenses from "./Component/ Expenses.jsx";
+import Expenses from "./Component/Expenses.jsx";
 import Clients from "./Component/Clients.jsx";
 import Hosting from "./Component/Hosting.jsx";
 import Settings from "./Component/Settings.jsx";
