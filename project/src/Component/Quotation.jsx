@@ -1880,11 +1880,11 @@ export default function Quotation({ onSave }) {
 
     setPendingDownloadId(null);
 
-    const timer = setTimeout(() => {
+    // No cleanup here on purpose: clearing the timer when pendingDownloadId
+    // changes back to null would cancel the download before it starts.
+    setTimeout(() => {
       download();
-    }, 200);
-
-    return () => clearTimeout(timer);
+    }, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingDownloadId, savedQuotationId]);
 
