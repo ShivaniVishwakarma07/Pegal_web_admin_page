@@ -4122,6 +4122,7 @@ export default function Invoice({ onSave }) {
   const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deletingListId, setDeletingListId] = useState(null);
 
   useEffect(() => {
     const loadClients = async () => {
@@ -4611,6 +4612,46 @@ export default function Invoice({ onSave }) {
       flash("err", error.message || "Failed to delete invoice");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const deleteInvoiceFromList = async (invoice) => {
+    const hasMoney =
+      (invoice.status && invoice.status !== "Unpaid") ||
+      (invoice.payments && invoice.payments.length > 0) ||
+      (invoice.refunds && invoice.refunds.length > 0);
+
+    const confirmed = window.confirm(
+      hasMoney
+        ? `Invoice ${invoice.number} is ${invoice.status} and has payment records. Deleting it will permanently remove the invoice and its payment history. Continue?`
+        : `Are you sure you want to delete invoice ${invoice.number}?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingListId(invoice._id);
+
+      const response = await fetch(`${API_URL}/api/invoices/${invoice._id}`, {
+        method: "DELETE",
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to delete invoice");
+      }
+
+      if (savedInvoiceId === invoice._id) {
+        await resetInvoice();
+      }
+
+      await loadInvoices();
+      flash("ok", `Invoice ${invoice.number} deleted successfully.`);
+    } catch (error) {
+      flash("err", error.message || "Failed to delete invoice");
+    } finally {
+      setDeletingListId(null);
     }
   };
 
@@ -6156,6 +6197,17 @@ ${business.name}`;
                           >
                             <Pencil size={14} />
                             Edit
+                          </button>
+
+                          <button
+                            disabled={deletingListId === invoice._id}
+                            onClick={() => deleteInvoiceFromList(invoice)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <Trash2 size={14} />
+                            {deletingListId === invoice._id
+                              ? "Deleting..."
+                              : "Delete"}
                           </button>
                         </div>
                       </div>
