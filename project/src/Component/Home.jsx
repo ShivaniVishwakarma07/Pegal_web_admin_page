@@ -14,6 +14,8 @@ import {
   TrendingUp,
   Clock3,
   RefreshCw,
+  X,
+  MessageCircle,
 } from "lucide-react";
 
 import ProjectBillsSection from "./ProjectBillsSection";
@@ -78,9 +80,59 @@ const getExpenseTotal = (expense) =>
   Math.max(0, Number(expense?.amount || 0)) +
   Math.max(0, Number(expense?.gst || 0));
 
-function StatCard({ title, value, description, icon: Icon, iconColor }) {
+const shortDate = (value) => {
+  if (!value) return "—";
+
+  const parsed = new Date(value);
+
+  return Number.isNaN(parsed.getTime())
+    ? "—"
+    : parsed.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+};
+
+const daysUntil = (value) => {
+  const due = new Date(value);
+
+  if (Number.isNaN(due.getTime())) return null;
+
+  const today = new Date();
+
+  today.setHours(0, 0, 0, 0);
+  due.setHours(0, 0, 0, 0);
+
+  return Math.round((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+};
+
+const timeOf = (value) => {
+  const time = new Date(value).getTime();
+
+  return Number.isNaN(time) ? 0 : time;
+};
+
+function StatCard({
+  title,
+  value,
+  description,
+  icon: Icon,
+  iconColor,
+  onClick,
+}) {
+  const Tag = onClick ? "button" : "div";
+
   return (
-    <div className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
+    <Tag
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={`min-w-0 rounded-2xl border border-slate-200/80 bg-white p-5 text-left sm:p-6 ${
+        onClick
+          ? "cursor-pointer transition hover:border-blue-200 hover:shadow-sm focus:outline-none focus:ring-4 focus:ring-blue-100"
+          : ""
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium text-slate-500">{title}</p>
@@ -90,12 +142,164 @@ function StatCard({ title, value, description, icon: Icon, iconColor }) {
           </h3>
 
           <p className="mt-2 text-xs text-slate-400">{description}</p>
+
+          {onClick && (
+            <p className="mt-2 text-xs font-medium text-blue-600">
+              Click to view details
+            </p>
+          )}
         </div>
 
         <div
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconColor}`}
         >
           <Icon size={21} strokeWidth={1.8} />
+        </div>
+      </div>
+    </Tag>
+  );
+}
+
+// Shows the full data behind a dashboard number.
+// detail = { title, subtitle, summary: [{label, value}], actions: [{label, onClick}],
+//            sections: [{ heading, columns: [{label, right}], rows: [{cells, negative}],
+//                         total: {label, value}, empty }] }
+function DetailModal({ detail, onClose }) {
+  if (!detail) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:items-center"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-slate-900">{detail.title}</h2>
+
+            {detail.subtitle && (
+              <p className="mt-1 text-sm text-slate-500">{detail.subtitle}</p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        {detail.summary?.length > 0 && (
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {detail.summary.map((item) => (
+              <div key={item.label} className="rounded-xl bg-slate-50 p-3">
+                <p className="text-xs text-slate-400">{item.label}</p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">
+                  {item.value}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {detail.actions?.length > 0 && (
+          <div className="mb-5 flex flex-wrap gap-2">
+            {detail.actions.map((action) => (
+              <button
+                key={action.label}
+                type="button"
+                onClick={action.onClick}
+                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-6">
+          {(detail.sections || []).map((section, sectionIndex) => (
+            <div key={sectionIndex}>
+              {section.heading && (
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">
+                  {section.heading}
+                </h3>
+              )}
+
+              {section.rows.length === 0 ? (
+                <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-400">
+                  {section.empty || "No records found."}
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                  <table className="w-full min-w-[520px] text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        {section.columns.map((column) => (
+                          <th
+                            key={column.label}
+                            className={`px-3 py-2.5 font-semibold ${
+                              column.right ? "text-right" : ""
+                            }`}
+                          >
+                            {column.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-100">
+                      {section.rows.map((row, rowIndex) => (
+                        <tr key={rowIndex}>
+                          {row.cells.map((cell, cellIndex) => (
+                            <td
+                              key={cellIndex}
+                              className={`px-3 py-2.5 ${
+                                section.columns[cellIndex]?.right
+                                  ? "text-right font-medium"
+                                  : "text-slate-600"
+                              } ${
+                                row.negative &&
+                                section.columns[cellIndex]?.right
+                                  ? "text-red-600"
+                                  : section.columns[cellIndex]?.right
+                                    ? "text-slate-900"
+                                    : ""
+                              }`}
+                            >
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+
+                    {section.total && (
+                      <tfoot>
+                        <tr className="border-t-2 border-slate-200 bg-slate-50">
+                          <td
+                            colSpan={section.columns.length - 1}
+                            className="px-3 py-3 font-semibold text-slate-800"
+                          >
+                            {section.total.label}
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold text-slate-900">
+                            {section.total.value}
+                          </td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -124,6 +328,7 @@ export default function Home() {
   const [hosting, setHosting] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [detail, setDetail] = useState(null);
 
   const loadDashboard = async () => {
     try {
@@ -337,21 +542,421 @@ export default function Home() {
     ...monthlyData.flatMap((item) => [item.revenue, item.expense]),
   );
 
+  // Hosting and maintenance reminders: anything unpaid, overdue/expired,
+  // or inside its reminder window (default 30 days).
   const upcomingHosting = useMemo(() => {
-    const today = new Date();
-
-    const limit = new Date(today);
-    limit.setDate(limit.getDate() + 30);
-
     return hosting
-      .filter((item) => {
-        const due = new Date(item?.due);
+      .map((item) => {
+        const days = daysUntil(item?.due);
+        const window = Number(item?.remind) > 0 ? Number(item.remind) : 30;
 
-        return !Number.isNaN(due.getTime()) && due >= today && due <= limit;
+        if (days === null) return null;
+
+        let label = "Renewal soon";
+
+        if (days < 0) label = item?.paid ? "Expired" : "Overdue";
+        else if (!item?.paid) label = "Unpaid";
+
+        const needsAttention = !item?.paid || days <= window;
+
+        return needsAttention ? { item, days, label } : null;
       })
-      .sort((a, b) => new Date(a.due).getTime() - new Date(b.due).getTime())
-      .slice(0, 5);
+      .filter(Boolean)
+      .sort((a, b) => a.days - b.days)
+      .slice(0, 6);
   }, [hosting]);
+
+  // Five most recent bills (invoices), newest first
+  const recentBills = useMemo(
+    () =>
+      [...invoices]
+        .sort(
+          (a, b) =>
+            timeOf(b?.issue || b?.createdAt) - timeOf(a?.issue || a?.createdAt),
+        )
+        .slice(0, 5),
+    [invoices],
+  );
+
+  const clientOf = (invoice) => invoice?.client?.name || "—";
+
+  const invoiceStatusText = (invoice) => {
+    if (isDraftInvoice(invoice)) return "Draft";
+
+    const status = String(invoice?.status || "").trim();
+
+    if (status) return status;
+
+    return getOutstandingAmount(invoice) > 0 ? "Unpaid" : "Paid";
+  };
+
+  const invoiceRow = (invoice) => ({
+    cells: [
+      invoice?.number || "Invoice",
+      clientOf(invoice),
+      shortDate(invoice?.issue || invoice?.createdAt),
+      invoiceStatusText(invoice),
+      formatCurrency(invoice?.total),
+      formatCurrency(getReceivedAmount(invoice)),
+      formatCurrency(getOutstandingAmount(invoice)),
+    ],
+  });
+
+  const invoiceColumns = [
+    { label: "Invoice" },
+    { label: "Client" },
+    { label: "Date" },
+    { label: "Status" },
+    { label: "Total", right: true },
+    { label: "Received", right: true },
+    { label: "Balance", right: true },
+  ];
+
+  const paymentRowsFor = (invoice, inRange = () => true) => {
+    const rows = [];
+    const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
+
+    if (payments.length) {
+      payments.forEach((payment) => {
+        const date = payment?.date || invoice?.issue || invoice?.createdAt;
+        const amount = Math.max(0, Number(payment?.amount) || 0);
+
+        if (amount > 0 && inRange(date)) {
+          rows.push({
+            time: timeOf(date),
+            cells: [
+              shortDate(date),
+              invoice?.number || "Invoice",
+              clientOf(invoice),
+              payment?.mode || "—",
+              formatCurrency(amount),
+            ],
+          });
+        }
+      });
+    } else {
+      const amount = getPaidAmount(invoice);
+      const date = invoice?.issue || invoice?.createdAt;
+
+      if (amount > 0 && inRange(date)) {
+        rows.push({
+          time: timeOf(date),
+          cells: [
+            shortDate(date),
+            invoice?.number || "Invoice",
+            clientOf(invoice),
+            "—",
+            formatCurrency(amount),
+          ],
+        });
+      }
+    }
+
+    return rows;
+  };
+
+  const refundRowsFor = (invoice, inRange = () => true) => {
+    const refunded = Math.max(0, Number(invoice?.refundedAmount) || 0);
+    const refunds = Array.isArray(invoice?.refunds) ? invoice.refunds : [];
+    const lastRefund = refunds[refunds.length - 1];
+    const date = lastRefund?.date || invoice?.updatedAt || invoice?.issue;
+
+    if (refunded <= 0 || !inRange(date)) return [];
+
+    return [
+      {
+        time: timeOf(date),
+        negative: true,
+        cells: [
+          shortDate(date),
+          invoice?.number || "Invoice",
+          clientOf(invoice),
+          "Refund",
+          `- ${formatCurrency(refunded)}`,
+        ],
+      },
+    ];
+  };
+
+  const paymentColumns = [
+    { label: "Date" },
+    { label: "Invoice" },
+    { label: "Client" },
+    { label: "Mode" },
+    { label: "Amount", right: true },
+  ];
+
+  const expenseColumns = [
+    { label: "Date" },
+    { label: "Vendor" },
+    { label: "Category" },
+    { label: "Amount", right: true },
+    { label: "GST", right: true },
+    { label: "Total", right: true },
+  ];
+
+  const expenseRowsFor = (inRange = () => true) =>
+    [...expenses]
+      .filter((expense) => inRange(expense?.date))
+      .sort((a, b) => timeOf(b?.date) - timeOf(a?.date))
+      .map((expense) => ({
+        cells: [
+          shortDate(expense?.date),
+          expense?.vendor || "—",
+          expense?.category || "—",
+          formatCurrency(expense?.amount),
+          formatCurrency(expense?.gst),
+          formatCurrency(getExpenseTotal(expense)),
+        ],
+      }));
+
+  const sortRows = (rows) =>
+    rows
+      .sort((a, b) => b.time - a.time)
+      .map(({ cells, negative }) => ({ cells, negative }));
+
+  const openRevenue = () => {
+    const rows = [];
+
+    invoices.forEach((invoice) => {
+      if (isDraftInvoice(invoice)) return;
+      rows.push(...paymentRowsFor(invoice), ...refundRowsFor(invoice));
+    });
+
+    setDetail({
+      title: "Total revenue",
+      subtitle: "Every payment received, minus refunds.",
+      sections: [
+        {
+          columns: paymentColumns,
+          rows: sortRows(rows),
+          total: {
+            label: "Total revenue",
+            value: formatCurrency(totals.revenue),
+          },
+          empty: "No payments have been recorded yet.",
+        },
+      ],
+    });
+  };
+
+  const openExpenses = () => {
+    setDetail({
+      title: "Total expenses",
+      subtitle: "All recorded expenses, GST included.",
+      sections: [
+        {
+          columns: expenseColumns,
+          rows: expenseRowsFor(),
+          total: {
+            label: "Total expenses",
+            value: formatCurrency(totals.expenseTotal),
+          },
+          empty: "No expenses have been recorded yet.",
+        },
+      ],
+    });
+  };
+
+  const openProfit = () => {
+    setDetail({
+      title: "Net profit",
+      subtitle: "Revenue received minus expenses.",
+      summary: [
+        { label: "Revenue received", value: formatCurrency(totals.revenue) },
+        { label: "Expenses", value: formatCurrency(totals.expenseTotal) },
+        { label: "Net profit", value: formatCurrency(totals.profit) },
+      ],
+      actions: [
+        { label: "View revenue details", onClick: openRevenue },
+        { label: "View expense details", onClick: openExpenses },
+      ],
+      sections: [],
+    });
+  };
+
+  const openOutstanding = () => {
+    const rows = invoices
+      .filter((invoice) => getOutstandingAmount(invoice) > 0)
+      .sort((a, b) => getOutstandingAmount(b) - getOutstandingAmount(a))
+      .map(invoiceRow);
+
+    setDetail({
+      title: "Outstanding",
+      subtitle: "Invoices that still have a balance to collect.",
+      sections: [
+        {
+          columns: invoiceColumns,
+          rows,
+          total: {
+            label: "Total outstanding",
+            value: formatCurrency(totals.outstanding),
+          },
+          empty: "Nothing is pending. All invoices are settled.",
+        },
+      ],
+    });
+  };
+
+  const openInvoiceGroup = (kind) => {
+    const matches = (invoice) => {
+      const status = String(invoice?.status || "").toLowerCase();
+
+      if (status === "draft") return false;
+      if (kind === "all") return true;
+      if (kind === "paid") return status === "paid";
+      if (kind === "refunded") {
+        return status === "refunded" || status === "partially refunded";
+      }
+
+      return [
+        "unpaid",
+        "pending",
+        "overdue",
+        "partial",
+        "partially paid",
+      ].includes(status);
+    };
+
+    const titles = {
+      all: "All invoices",
+      paid: "Paid invoices",
+      pending: "Pending invoices",
+      refunded: "Refunded invoices",
+    };
+
+    const list = invoices.filter(matches);
+
+    setDetail({
+      title: titles[kind],
+      subtitle: `${list.length} invoice${list.length === 1 ? "" : "s"}`,
+      sections: [
+        {
+          columns: invoiceColumns,
+          rows: list.map(invoiceRow),
+          total:
+            kind === "all"
+              ? {
+                  label: "Total invoice value",
+                  value: formatCurrency(totals.invoiceValue),
+                }
+              : undefined,
+          empty: "No invoices in this group.",
+        },
+      ],
+    });
+  };
+
+  const openBill = (invoice) => {
+    const paymentRows = sortRows(paymentRowsFor(invoice)).reverse();
+
+    setDetail({
+      title: invoice?.number || "Invoice",
+      subtitle: `${clientOf(invoice)} · ${shortDate(
+        invoice?.issue || invoice?.createdAt,
+      )}`,
+      summary: [
+        { label: "Status", value: invoiceStatusText(invoice) },
+        { label: "Total", value: formatCurrency(invoice?.total) },
+        {
+          label: "Received",
+          value: formatCurrency(getReceivedAmount(invoice)),
+        },
+        {
+          label: "Balance",
+          value: formatCurrency(getOutstandingAmount(invoice)),
+        },
+        ...(invoice?.due
+          ? [{ label: "Due date", value: shortDate(invoice.due) }]
+          : []),
+      ],
+      actions: [
+        {
+          label: "Open invoices page",
+          onClick: () => navigate(routes.Invoices),
+        },
+      ],
+      sections: [
+        {
+          heading: `Payment records (${paymentRows.length})`,
+          columns: paymentColumns,
+          rows: paymentRows,
+          empty: "No payments recorded for this invoice yet.",
+        },
+      ],
+    });
+  };
+
+  const openMonth = (month) => {
+    const sameMonth = (value) => {
+      const date = new Date(value);
+
+      return (
+        !Number.isNaN(date.getTime()) &&
+        `${date.getFullYear()}-${date.getMonth()}` === month.key
+      );
+    };
+
+    const revenueRows = [];
+
+    invoices.forEach((invoice) => {
+      if (isDraftInvoice(invoice)) return;
+      revenueRows.push(
+        ...paymentRowsFor(invoice, sameMonth),
+        ...refundRowsFor(invoice, sameMonth),
+      );
+    });
+
+    setDetail({
+      title: `${month.label} — revenue and expenses`,
+      subtitle: "Payments received and expenses recorded in this month.",
+      summary: [
+        { label: "Revenue received", value: formatCurrency(month.revenue) },
+        { label: "Expenses", value: formatCurrency(month.expense) },
+      ],
+      sections: [
+        {
+          heading: "Revenue",
+          columns: paymentColumns,
+          rows: sortRows(revenueRows),
+          empty: "No payments in this month.",
+        },
+        {
+          heading: "Expenses",
+          columns: expenseColumns,
+          rows: expenseRowsFor(sameMonth),
+          empty: "No expenses in this month.",
+        },
+      ],
+    });
+  };
+
+  const hostingWhatsapp = (item, days) => {
+    let number = String(item?.phone || "")
+      .replace(/\D/g, "")
+      .replace(/^0+/, "");
+
+    if (number.length === 10) number = `91${number}`;
+    if (number.length < 11) return;
+
+    const when =
+      days < 0
+        ? `expired ${-days} day${days === -1 ? "" : "s"} ago`
+        : days === 0
+          ? "expires today"
+          : `expires in ${days} day${days === 1 ? "" : "s"}`;
+
+    const text = `Hello ${item?.client || ""}, your ${String(
+      item?.type || "Hosting",
+    ).toLowerCase()} plan for ${item?.domain || "your domain"} ${when} (${shortDate(
+      item?.due,
+    )}). Please contact us to renew. Thank you.`;
+
+    window.open(
+      `https://wa.me/${number}?text=${encodeURIComponent(text)}`,
+      "_blank",
+    );
+  };
 
   const now = new Date();
 
@@ -473,6 +1078,7 @@ export default function Home() {
             description={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} recorded`}
             icon={IndianRupee}
             iconColor="bg-blue-50 text-blue-600"
+            onClick={openRevenue}
           />
 
           <StatCard
@@ -481,6 +1087,7 @@ export default function Home() {
             description={`${expenses.length} expense${expenses.length === 1 ? "" : "s"} recorded`}
             icon={CreditCard}
             iconColor="bg-orange-50 text-orange-600"
+            onClick={openExpenses}
           />
 
           <StatCard
@@ -489,6 +1096,7 @@ export default function Home() {
             description="Revenue received minus expenses"
             icon={TrendingUp}
             iconColor="bg-emerald-50 text-emerald-600"
+            onClick={openProfit}
           />
 
           <StatCard
@@ -497,6 +1105,7 @@ export default function Home() {
             description="Pending invoice amount"
             icon={Wallet}
             iconColor="bg-violet-50 text-violet-600"
+            onClick={openOutstanding}
           />
         </section>
 
@@ -536,9 +1145,12 @@ export default function Home() {
                     const expenseHeight = (item.expense / maxChartValue) * 100;
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={item.key}
-                        className="flex h-full min-w-0 flex-1 items-end justify-center gap-1.5"
+                        onClick={() => openMonth(item)}
+                        title={`${item.label}: view details`}
+                        className="flex h-full min-w-0 flex-1 items-end justify-center gap-1.5 rounded-t-md hover:bg-slate-50"
                       >
                         <div className="flex h-full w-full max-w-12 items-end justify-end">
                           <div
@@ -565,7 +1177,7 @@ export default function Home() {
                             title={`Expenses: ${formatCurrency(item.expense)}`}
                           />
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -626,41 +1238,65 @@ export default function Home() {
               />
             ) : (
               <div className="mt-7 space-y-5">
-                <div className="rounded-xl bg-slate-50 p-4">
+                <button
+                  type="button"
+                  onClick={() => openInvoiceGroup("all")}
+                  className="block w-full rounded-xl bg-slate-50 p-4 text-left transition hover:bg-slate-100"
+                >
                   <p className="text-xs text-slate-400">Total invoice value</p>
 
                   <p className="mt-1 text-xl font-semibold text-slate-900">
                     {formatCurrency(totals.invoiceValue)}
                   </p>
-                </div>
+                </button>
 
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={() => openInvoiceGroup("paid")}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-50"
+                  >
                     <span className="text-slate-500">Paid</span>
 
                     <span className="font-semibold text-emerald-600">
                       {invoiceStats.paid}
                     </span>
-                  </div>
+                  </button>
 
-                  <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={() => openInvoiceGroup("pending")}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-50"
+                  >
                     <span className="text-slate-500">Pending</span>
 
                     <span className="font-semibold text-amber-600">
                       {invoiceStats.pending}
                     </span>
-                  </div>
+                  </button>
 
-                  <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={() => openInvoiceGroup("refunded")}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm transition hover:bg-slate-50"
+                  >
                     <span className="text-slate-500">Refunded</span>
 
                     <span className="font-semibold text-red-500">
                       {invoiceStats.refunded}
                     </span>
-                  </div>
+                  </button>
                 </div>
 
-                <div>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openInvoiceGroup("all")}
+                  onKeyDown={(event) =>
+                    event.key === "Enter" && openInvoiceGroup("all")
+                  }
+                  className="cursor-pointer"
+                >
                   <div className="mb-2 flex items-center justify-between text-xs">
                     <span className="text-slate-400">Collection rate</span>
 
@@ -679,7 +1315,15 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="border-t border-slate-100 pt-4 text-xs text-slate-400">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openInvoiceGroup("refunded")}
+                  onKeyDown={(event) =>
+                    event.key === "Enter" && openInvoiceGroup("refunded")
+                  }
+                  className="cursor-pointer border-t border-slate-100 pt-4 text-xs text-slate-400 hover:text-slate-600"
+                >
                   Refunded amount:{" "}
                   <span className="font-medium text-red-500">
                     {formatCurrency(totals.refunded)}
@@ -693,12 +1337,96 @@ export default function Home() {
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
+              <h3 className="text-base font-semibold">Recent bills</h3>
+
+              <p className="mt-1 text-sm text-slate-400">
+                Your latest invoices. Click a bill to see its payment records.
+              </p>
+            </div>
+
+            <button
+              onClick={() => navigate(routes.Invoices)}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              View all invoices
+              <ArrowUpRight size={15} />
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="mt-5 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
+              Loading bills...
+            </div>
+          ) : recentBills.length === 0 ? (
+            <div className="mt-5 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
+              No bills yet. Create an invoice to see it here.
+            </div>
+          ) : (
+            <div className="mt-5 space-y-3">
+              {recentBills.map((invoice) => {
+                const balance = getOutstandingAmount(invoice);
+
+                return (
+                  <button
+                    type="button"
+                    key={invoice._id || invoice.number}
+                    onClick={() => openBill(invoice)}
+                    className="flex w-full flex-col gap-3 rounded-xl border border-slate-100 p-4 text-left transition hover:border-blue-200 hover:bg-slate-50/60 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-800">
+                        {invoice.number || "Invoice"}
+                        <span className="ml-2 font-normal text-slate-400">
+                          {clientOf(invoice)}
+                        </span>
+                      </p>
+
+                      <p className="mt-1 text-xs text-slate-400">
+                        {shortDate(invoice.issue || invoice.createdAt)}
+                        {Array.isArray(invoice.payments) &&
+                        invoice.payments.length > 1
+                          ? ` · ${invoice.payments.length} payments`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-4">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-slate-900">
+                          {formatCurrency(invoice.total)}
+                        </p>
+
+                        <p
+                          className={`mt-0.5 text-xs ${
+                            balance > 0 ? "text-rose-600" : "text-emerald-600"
+                          }`}
+                        >
+                          {balance > 0
+                            ? `${formatCurrency(balance)} due`
+                            : "Settled"}
+                        </p>
+                      </div>
+
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                        {invoiceStatusText(invoice)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
               <h3 className="text-base font-semibold">
-                Hosting expiry reminders
+                Hosting &amp; maintenance reminders
               </h3>
 
               <p className="mt-1 text-sm text-slate-400">
-                Hosting and maintenance plans expiring within 30 days.
+                Plans that are unpaid, overdue, expired or due for renewal soon.
               </p>
             </div>
 
@@ -713,56 +1441,70 @@ export default function Home() {
 
           {upcomingHosting.length === 0 ? (
             <div className="mt-5 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
-              No hosting plans are expiring within the next 30 days.
+              No hosting or maintenance plans need attention right now.
             </div>
           ) : (
             <div className="mt-5 space-y-3">
-              {upcomingHosting.map((item) => {
-                const days = getDaysRemaining(item.due);
+              {upcomingHosting.map(({ item, days, label }) => (
+                <div
+                  key={item._id}
+                  onClick={() => navigate("/Hosting")}
+                  className="flex cursor-pointer flex-col gap-3 rounded-xl border border-slate-100 p-4 transition hover:border-blue-200 hover:bg-slate-50/60 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-800">
+                      {item.client || "Unknown client"}
+                      <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+                        {item.type || "Hosting"}
+                      </span>
+                    </p>
 
-                return (
-                  <div
-                    key={item._id}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-800">
-                        {item.client || "Unknown client"}
-                      </p>
-
-                      <p className="mt-1 truncate text-xs text-slate-400">
-                        {item.domain || "No domain"} ·{" "}
-                        {item.plan || "Hosting plan"}
-                      </p>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-3">
-                      <div className="text-right">
-                        <p className="text-xs text-slate-400">Expiry</p>
-
-                        <p className="mt-0.5 text-sm font-medium text-slate-700">
-                          {formatDate(item.due)}
-                        </p>
-                      </div>
-
-                      <div
-                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                          days <= 7
-                            ? "bg-red-50 text-red-600"
-                            : "bg-amber-50 text-amber-600"
-                        }`}
-                      >
-                        <Clock3 size={13} />
-                        {days === 0
-                          ? "Today"
-                          : days === 1
-                            ? "1 day"
-                            : `${days} days`}
-                      </div>
-                    </div>
+                    <p className="mt-1 truncate text-xs text-slate-400">
+                      {item.domain || "No domain"} · {item.plan || "Plan"}
+                    </p>
                   </div>
-                );
-              })}
+
+                  <div className="flex shrink-0 items-center gap-3">
+                    <div className="text-right">
+                      <p className="text-xs text-slate-400">Due</p>
+
+                      <p className="mt-0.5 text-sm font-medium text-slate-700">
+                        {shortDate(item.due)}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                        days <= 7
+                          ? "bg-red-50 text-red-600"
+                          : "bg-amber-50 text-amber-600"
+                      }`}
+                    >
+                      <Clock3 size={13} />
+
+                      {days < 0
+                        ? `${label} · ${-days}d ago`
+                        : days === 0
+                          ? `${label} · Today`
+                          : `${label} · ${days}d`}
+                    </div>
+
+                    {item.phone && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          hostingWhatsapp(item, days);
+                        }}
+                        title="Send WhatsApp reminder"
+                        className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <MessageCircle size={15} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </section>
@@ -817,6 +1559,8 @@ export default function Home() {
 
           <span>Finance dashboard</span>
         </footer>
+
+        <DetailModal detail={detail} onClose={() => setDetail(null)} />
       </div>
     </div>
   );

@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { API_URL } from "../api";
 import {
+  downloadInvoicePdf,
+  printInvoice,
+  shareInvoiceWhatsapp,
+  paymentRecordsOf,
+} from "../utils/invoiceDocument";
+import {
   Search,
   Users,
   UserPlus,
@@ -103,7 +109,9 @@ const invoiceNumber = (invoice, index = 0) =>
   `Invoice ${index + 1}`;
 
 const getPhoneLink = (phone) => {
-  let number = String(phone || "").replace(/\D/g, "");
+  let number = String(phone || "")
+    .replace(/\D/g, "")
+    .replace(/^0+/, "");
 
   if (number.length === 10) {
     number = `91${number}`;
@@ -111,206 +119,6 @@ const getPhoneLink = (phone) => {
 
   return number ? `https://wa.me/${number}` : "";
 };
-
-function safeText(value) {
-  return String(value ?? "").replace(
-    /[&<>"']/g,
-    (char) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[char],
-  );
-}
-
-function invoiceHtml(invoice, client) {
-  const rows = Array.isArray(invoice.items) ? invoice.items : [];
-
-  const itemsHtml = rows.length
-    ? rows
-        .map(
-          (item, index) => `
-      <tr>
-        <td>${index + 1}</td>
-        <td>${safeText(
-          item.description || item.name || item.title || "Item",
-        )}</td>
-        <td>${safeText(item.quantity ?? item.qty ?? 1)}</td>
-        <td>${money(item.rate ?? item.price ?? item.amount)}</td>
-        <td>${money(
-          item.total ??
-            item.amount ??
-            (Number(item.quantity ?? item.qty ?? 1) || 1) *
-              (Number(item.rate ?? item.price) || 0),
-        )}</td>
-      </tr>`,
-        )
-        .join("")
-    : `<tr><td colspan="5">Invoice details</td></tr>`;
-
-  return `<!doctype html>
-  <html>
-  <head>
-    <meta charset="utf-8">
-    <title>${safeText(invoiceNumber(invoice))}</title>
-    <style>
-      body{font-family:Arial,sans-serif;color:#172033;margin:36px}
-      h1{margin:0 0 6px;font-size:26px}
-      .muted{color:#64748b}
-      .top{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #0f355e;padding-bottom:20px}
-      .details{display:flex;justify-content:space-between;gap:24px;margin:24px 0}
-      table{width:100%;border-collapse:collapse;margin-top:20px}
-      th,td{padding:11px;border:1px solid #dbe2ea;text-align:left;font-size:13px}
-      th{background:#f1f5f9}
-      .totals{margin:22px 0 0 auto;width:280px}
-      .totalrow{display:flex;justify-content:space-between;padding:7px 0}
-      .grand{font-weight:bold;border-top:2px solid #172033;margin-top:6px;padding-top:12px}
-      @media print{body{margin:18mm}}
-    </style>
-  </head>
-  <body>
-    <div class="top">
-      <div>
-        <h1>INVOICE</h1>
-        <div class="muted">
-          Invoice ${safeText(invoiceNumber(invoice))}
-        </div>
-      </div>
-
-      <div>
-        <strong>Date:</strong>
-        ${safeText(dateText(invoice.issue || invoice.date))}
-        <br>
-
-        <strong>Status:</strong>
-        ${safeText(invoice.status || (getDue(invoice) ? "Pending" : "Paid"))}
-      </div>
-    </div>
-
-    <div class="details">
-      <div>
-        <strong>Bill To</strong><br>
-        ${safeText(client?.name || invoice.client?.name || "Client")}<br>
-        ${safeText(client?.company || invoice.client?.company || "")}<br>
-        ${safeText(client?.phone || invoice.client?.phone || "")}<br>
-        ${safeText(client?.email || invoice.client?.email || "")}<br>
-        ${safeText(client?.address || invoice.client?.address || "")}<br>
-        ${safeText(client?.gstin || invoice.client?.gstin || "")}
-      </div>
-    </div>
-
-    <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Description</th>
-          <th>Qty</th>
-          <th>Rate</th>
-          <th>Amount</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        ${itemsHtml}
-      </tbody>
-    </table>
-
-    <div class="totals">
-      <div class="totalrow">
-        <span>Subtotal / Total</span>
-        <strong>${money(invoice.total)}</strong>
-      </div>
-
-      <div class="totalrow">
-        <span>Received</span>
-        <strong>${money(getPaid(invoice))}</strong>
-      </div>
-
-      <div class="totalrow grand">
-        <span>Balance Due</span>
-        <strong>${money(getDue(invoice))}</strong>
-      </div>
-    </div>
-
-    ${
-      invoice.notes
-        ? `<p><strong>Notes:</strong> ${safeText(invoice.notes)}</p>`
-        : ""
-    }
-  </body>
-  </html>`;
-}
-
-function downloadInvoice(invoice, client) {
-  const html = invoiceHtml(invoice, client);
-
-  const blob = new Blob([html], {
-    type: "text/html;charset=utf-8",
-  });
-
-  const url = URL.createObjectURL(blob);
-
-  const anchor = document.createElement("a");
-
-  anchor.href = url;
-
-  anchor.download = `${String(invoiceNumber(invoice)).replace(
-    /[^a-z0-9-_]/gi,
-    "_",
-  )}.html`;
-
-  document.body.appendChild(anchor);
-
-  anchor.click();
-
-  anchor.remove();
-
-  URL.revokeObjectURL(url);
-}
-
-function printInvoice(invoice, client) {
-  const printWindow = window.open("", "_blank", "width=900,height=700");
-
-  if (!printWindow) {
-    window.alert("Please allow pop-ups to print the invoice.");
-    return;
-  }
-
-  printWindow.document.open();
-  printWindow.document.write(invoiceHtml(invoice, client));
-  printWindow.document.close();
-
-  printWindow.onload = () => {
-    printWindow.focus();
-    printWindow.print();
-  };
-}
-
-function shareInvoice(invoice, client) {
-  const phone = getPhoneLink(client?.phone);
-
-  if (!phone) {
-    window.alert("No valid phone number is available for this client.");
-    return;
-  }
-
-  const message = [
-    `Hello ${client.name},`,
-    `Here is your invoice ${invoiceNumber(invoice)}.`,
-    `Invoice date: ${dateText(invoice.issue || invoice.date)}`,
-    `Total: ${money(invoice.total)}`,
-    `Received: ${money(getPaid(invoice))}`,
-    `Balance due: ${money(getDue(invoice))}`,
-    "Thank you.",
-  ].join("\n");
-
-  const url = `${phone}?text=${encodeURIComponent(message)}`;
-
-  window.open(url, "_blank", "noopener,noreferrer");
-}
 
 function Stat({ title, value, note, icon: Icon, tone }) {
   return (
@@ -337,6 +145,56 @@ function Stat({ title, value, note, icon: Icon, tone }) {
 }
 
 function InvoiceList({ client, invoices, onClose }) {
+  const [business, setBusiness] = useState({});
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState({ type: "", text: "" });
+
+  useEffect(() => {
+    let active = true;
+
+    fetch(`${API_URL}/api/settings`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (active && data?.settings?.business) {
+          setBusiness(data.settings.business);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showNotice = (type, text) => {
+    setNotice({ type, text });
+    setTimeout(() => setNotice({ type: "", text: "" }), 4000);
+  };
+
+  const runDownload = async (invoice) => {
+    try {
+      setBusy(`d-${invoice._id || invoice.number}`);
+      await downloadInvoicePdf(invoice, client, business);
+      showNotice("ok", `Invoice ${invoice.number || ""} downloaded.`);
+    } catch (error) {
+      console.error(error);
+      showNotice("err", "Could not create the PDF. Please try again.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const runShare = async (invoice) => {
+    try {
+      setBusy(`w-${invoice._id || invoice.number}`);
+      await shareInvoiceWhatsapp(invoice, client, business);
+    } catch (error) {
+      showNotice("err", error.message || "WhatsApp could not be opened.");
+    } finally {
+      setBusy("");
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:items-center">
       <div className="w-full max-w-2xl rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
@@ -359,6 +217,18 @@ function InvoiceList({ client, invoices, onClose }) {
             <X size={19} />
           </button>
         </div>
+
+        {notice.text && (
+          <p
+            className={`mb-3 rounded-lg px-3 py-2 text-xs font-medium ${
+              notice.type === "ok"
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-rose-50 text-rose-700"
+            }`}
+          >
+            {notice.text}
+          </p>
+        )}
 
         {invoices.length ? (
           <div className="space-y-3">
@@ -444,30 +314,69 @@ function InvoiceList({ client, invoices, onClose }) {
                     </p>
                   )}
 
-                  {hasPartialPayments(invoice) && (
+                  {(hasPartialPayments(invoice) ||
+                    paymentRecordsOf(invoice).length > 1) && (
                     <p className="mt-2 inline-flex items-center gap-1 text-xs text-blue-700">
                       <Layers size={13} /> Multiple payments recorded
                     </p>
                   )}
 
+                  {paymentRecordsOf(invoice).length > 0 && (
+                    <div className="mt-3 overflow-hidden rounded-lg border border-slate-100">
+                      <p className="bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
+                        Payment records ({paymentRecordsOf(invoice).length})
+                      </p>
+
+                      <ul className="divide-y divide-slate-100">
+                        {paymentRecordsOf(invoice).map(
+                          (payment, paymentIndex) => (
+                            <li
+                              key={payment._id || paymentIndex}
+                              className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                            >
+                              <span className="text-slate-500">
+                                {paymentIndex + 1}. {dateText(payment.date)}
+                                {payment.mode && payment.mode !== "—"
+                                  ? ` · ${payment.mode}`
+                                  : ""}
+                                {payment.referenceNo
+                                  ? ` · Ref ${payment.referenceNo}`
+                                  : ""}
+                              </span>
+
+                              <span className="font-semibold text-emerald-700">
+                                {money(payment.amount)}
+                              </span>
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                    </div>
+                  )}
+
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button
-                      onClick={() => downloadInvoice(invoice, client)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      onClick={() => runDownload(invoice)}
+                      disabled={busy === `d-${invoice._id || invoice.number}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                     >
-                      <Download size={14} /> Download
+                      <Download size={14} />
+                      {busy === `d-${invoice._id || invoice.number}`
+                        ? "Preparing..."
+                        : "Download"}
                     </button>
 
                     <button
-                      onClick={() => printInvoice(invoice, client)}
+                      onClick={() => printInvoice(invoice, client, business)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       <Printer size={14} /> Print
                     </button>
 
                     <button
-                      onClick={() => shareInvoice(invoice, client)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                      onClick={() => runShare(invoice)}
+                      disabled={busy === `w-${invoice._id || invoice.number}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
                     >
                       <MessageCircle size={14} /> WhatsApp
                     </button>
