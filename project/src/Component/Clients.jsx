@@ -79,7 +79,7 @@ const getPaid = (invoice) => {
     status === "refunded" ||
     status === "partially refunded"
   ) {
-    return Math.max(0, total - getRefunded(invoice));
+    return total;
   }
 
   return Number(invoice?.paidAmount) || 0;
@@ -93,9 +93,7 @@ const getDue = (invoice) => {
 };
 
 const hasPartialPayments = (invoice) =>
-  Array.isArray(invoice?.payments) &&
-  invoice.payments.length > 0 &&
-  getDue(invoice) > 0;
+  getPaid(invoice) > 0 && getDue(invoice) > 0;
 
 const invoiceNumber = (invoice, index = 0) =>
   invoice?.number ||
@@ -492,6 +490,7 @@ export default function Clients() {
   const [invoices, setInvoices] = useState([]);
   const [clientsData, setClientsData] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
   const [month, setMonth] = useState("all");
@@ -661,12 +660,17 @@ export default function Clients() {
         setLoading(true);
         setApiError("");
 
-        const [clientsResponse, invoicesResponse, expensesResponse] =
-          await Promise.all([
-            fetch(`${API_URL}/api/clients`),
-            fetch(`${API_URL}/api/invoices`),
-            fetch(`${API_URL}/api/expenses`),
-          ]);
+        const [
+          clientsResponse,
+          invoicesResponse,
+          expensesResponse,
+          projectsResponse,
+        ] = await Promise.all([
+          fetch(`${API_URL}/api/clients`),
+          fetch(`${API_URL}/api/invoices`),
+          fetch(`${API_URL}/api/expenses`),
+          fetch(`${API_URL}/api/projects`),
+        ]);
 
         if (!clientsResponse.ok) {
           throw new Error("Failed to fetch clients");
@@ -680,13 +684,19 @@ export default function Clients() {
           throw new Error("Failed to fetch expenses");
         }
 
+        if (!projectsResponse.ok) {
+          throw new Error("Failed to fetch projects");
+        }
+
         const clients = await clientsResponse.json();
         const invoices = await invoicesResponse.json();
         const expenses = await expensesResponse.json();
+        const projects = await projectsResponse.json();
 
         setClientsData(Array.isArray(clients) ? clients : []);
         setInvoices(Array.isArray(invoices) ? invoices : []);
         setExpenses(Array.isArray(expenses) ? expenses : []);
+        setProjects(Array.isArray(projects) ? projects : []);
       } catch (error) {
         setApiError(error.message || "Unable to load client data");
       } finally {
@@ -700,12 +710,17 @@ export default function Clients() {
   useEffect(() => {
     const refresh = async () => {
       try {
-        const [invoicesResponse, expensesResponse, clientsResponse] =
-          await Promise.all([
-            fetch(`${API_URL}/api/invoices`),
-            fetch(`${API_URL}/api/expenses`),
-            fetch(`${API_URL}/api/clients`),
-          ]);
+        const [
+          invoicesResponse,
+          expensesResponse,
+          clientsResponse,
+          projectsResponse,
+        ] = await Promise.all([
+          fetch(`${API_URL}/api/invoices`),
+          fetch(`${API_URL}/api/expenses`),
+          fetch(`${API_URL}/api/clients`),
+          fetch(`${API_URL}/api/projects`),
+        ]);
 
         if (invoicesResponse.ok) {
           const data = await invoicesResponse.json();
@@ -720,6 +735,11 @@ export default function Clients() {
         if (clientsResponse.ok) {
           const data = await clientsResponse.json();
           setClientsData(Array.isArray(data) ? data : []);
+        }
+
+        if (projectsResponse.ok) {
+          const data = await projectsResponse.json();
+          setProjects(Array.isArray(data) ? data : []);
         }
       } catch {
         return;
@@ -801,6 +821,12 @@ export default function Clients() {
 
   const financials = useMemo(() => {
     const result = {};
+    const projectClientMap = new Map(
+      projects.map((project) => [
+        String(project._id || project.id || "").toLowerCase(),
+        String(project.clientId?._id || project.clientId || "").toLowerCase(),
+      ]),
+    );
 
     clients.forEach((client) => {
       result[client.id] = {
@@ -815,6 +841,13 @@ export default function Clients() {
     });
 
     invoices.forEach((invoice) => {
+      if (
+        String(invoice.status || "")
+          .trim()
+          .toLowerCase() === "draft"
+      )
+        return;
+
       const clientId = getClientId(invoice);
 
       if (!clientId || !result[clientId]) {
@@ -823,36 +856,28 @@ export default function Clients() {
 
       const total = Number(invoice.total || 0);
       const refunded = Number(invoice.refundedAmount || 0);
-      const received = Math.max(0, total - refunded);
-      const status = String(invoice.status || "").toLowerCase();
+      const paid = Math.min(total, getPaid(invoice));
+      const received = Math.max(0, paid - refunded);
+      const pending = Math.max(0, total - paid);
 
       result[clientId].revenue += total;
       result[clientId].refunded += refunded;
+      result[clientId].received += received;
+      result[clientId].pending += pending;
       result[clientId].count += 1;
-
-      if (
-        status === "paid" ||
-        status === "partially refunded" ||
-        status === "refunded"
-      ) {
-        result[clientId].received += received;
-      }
-
-      if (
-        status === "unpaid" ||
-        status === "pending" ||
-        status === "overdue" ||
-        status === "partially paid"
-      ) {
-        result[clientId].pending += received;
-      }
     });
 
     expenses.forEach((expense) => {
-      const clientId = String(expense.clientId || "").toLowerCase();
+      const directClientId = String(expense.clientId || "").toLowerCase();
+      const projectClientId = projectClientMap.get(
+        String(expense.projectId || "").toLowerCase(),
+      );
+      const clientId = directClientId || projectClientId || "";
 
       if (clientId && result[clientId]) {
-        result[clientId].expenses += Number(expense.amount || 0);
+        result[clientId].expenses +=
+          Math.max(0, Number(expense.amount || 0)) +
+          Math.max(0, Number(expense.gst || 0));
       }
     });
 
@@ -861,12 +886,19 @@ export default function Clients() {
     });
 
     return result;
-  }, [clients, invoices, expenses]);
+  }, [clients, invoices, expenses, projects]);
 
   const billing = useMemo(() => {
     const result = {};
 
     invoices.forEach((invoice) => {
+      if (
+        String(invoice.status || "")
+          .trim()
+          .toLowerCase() === "draft"
+      )
+        return;
+
       const id = getClientId(invoice);
 
       if (!id) return;
@@ -888,7 +920,10 @@ export default function Clients() {
       }
 
       result[id].billed += Number(invoice.total || 0);
-      result[id].received += getPaid(invoice);
+      result[id].received += Math.max(
+        0,
+        getPaid(invoice) - getRefunded(invoice),
+      );
       result[id].due += getDue(invoice);
       result[id].count += 1;
 

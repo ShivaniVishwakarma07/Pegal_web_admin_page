@@ -5885,34 +5885,43 @@ ${business.name}`;
                     </thead>
 
                     <tbody>
-                      {t.lines.map((l) => (
-                        <tr
-                          key={l.id}
-                          className="border-b border-slate-100 align-top"
-                        >
-                          <td className="py-2.5 pr-2">
-                            <span className="font-medium text-slate-900">
-                              {l.description || "Item"}
-                            </span>
-                          </td>
+                      {t.lines
+                        .filter(
+                          (l) =>
+                            String(l.description || "").trim() ||
+                            num(l.price) !== 0 ||
+                            num(l.amount) !== 0,
+                        )
+                        .map((l) => (
+                          <tr
+                            key={l.id}
+                            className="border-b border-slate-100 align-top"
+                          >
+                            <td className="py-2.5 pr-2">
+                              <span className="font-medium text-slate-900">
+                                {l.description || "Item"}
+                              </span>
+                            </td>
 
-                          <td className="px-2 py-2.5 text-right">
-                            {num(l.qty)}
-                          </td>
+                            <td className="px-2 py-2.5 text-right">
+                              {num(l.qty)}
+                            </td>
 
-                          <td className="px-2 py-2.5 text-right">
-                            {inr(num(l.price))}
-                          </td>
+                            <td className="px-2 py-2.5 text-right">
+                              {inr(num(l.price))}
+                            </td>
 
-                          {gstOn && (
-                            <td className="px-2 py-2.5 text-right">{l.gst}%</td>
-                          )}
+                            {gstOn && (
+                              <td className="px-2 py-2.5 text-right">
+                                {l.gst}%
+                              </td>
+                            )}
 
-                          <td className="py-2.5 pl-2 text-right font-medium text-slate-900">
-                            {inr(l.amount)}
-                          </td>
-                        </tr>
-                      ))}
+                            <td className="py-2.5 pl-2 text-right font-medium text-slate-900">
+                              {inr(l.amount)}
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>
@@ -5949,12 +5958,62 @@ ${business.name}`;
                     )}
 
                     <div className="flex items-center justify-between rounded-lg bg-[#002F5F] px-3 py-2.5 text-white">
-                      <span className="text-sm font-medium">Total due</span>
+                      <span className="text-sm font-medium">Invoice total</span>
 
                       <span className="text-lg font-bold">{inr(t.total)}</span>
                     </div>
+
+                    {paidAmount > 0 && (
+                      <>
+                        <Row l="Total received" v={inr(paidAmount)} />
+                        <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                          <span className="text-sm font-semibold text-amber-800">
+                            Balance due
+                          </span>
+                          <span className="text-lg font-bold text-amber-800">
+                            {inr(dueAmount)}
+                          </span>
+                        </div>
+                        <Row l="Payment status" v={effectiveStatus} />
+                      </>
+                    )}
                   </div>
                 </div>
+
+                {payments.length > 0 && (
+                  <div className="mt-5 border-t border-slate-100 pt-4">
+                    <p className="mb-2 text-xs font-semibold text-slate-500">
+                      Payment history
+                    </p>
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-2 pr-2 font-semibold">Date</th>
+                          <th className="px-2 py-2 font-semibold">Method</th>
+                          <th className="py-2 pl-2 text-right font-semibold">
+                            Amount received
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {payments.map((payment, index) => (
+                          <tr
+                            key={payment._id || index}
+                            className="border-b border-slate-100"
+                          >
+                            <td className="py-2 pr-2">
+                              {fmtDate(payment.date)}
+                            </td>
+                            <td className="px-2 py-2">{payment.mode || "—"}</td>
+                            <td className="py-2 pl-2 text-right font-medium">
+                              {inr(payment.amount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 {(pay.bank || pay.upi) && (
                   <div className="mt-7 border-t border-slate-100 pt-4 text-xs">
@@ -6116,8 +6175,11 @@ ${business.name}`;
 
       <style>{`
         @media print {
-          @page { size: A4; margin: 10mm; }
+          @page { size: A4; margin: 8mm; }
+          html,
           body {
+            margin: 0 !important;
+            padding: 0 !important;
             background: #fff !important;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
@@ -6133,7 +6195,26 @@ ${business.name}`;
             top: 0;
             width: 100%;
             max-width: none;
+            margin: 0 !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
           }
+          #invoice-sheet > div:nth-child(2) {
+            padding: 28px !important;
+          }
+          #invoice-sheet .mt-8 { margin-top: 24px !important; }
+          #invoice-sheet .mt-7 { margin-top: 20px !important; }
+          #invoice-sheet .mt-5 { margin-top: 16px !important; }
+          #invoice-sheet .mt-4 { margin-top: 12px !important; }
+          #invoice-sheet .py-2,
+          #invoice-sheet .py-2\\.5 {
+            padding-top: 6px !important;
+            padding-bottom: 6px !important;
+          }
+          #invoice-sheet .pt-4 { padding-top: 12px !important; }
+          #invoice-sheet table { page-break-inside: avoid; }
+          #invoice-sheet tr { page-break-inside: avoid; }
         }
       `}</style>
     </div>
@@ -6146,4 +6227,3 @@ const Row = ({ l, v }) => (
     <span className="font-medium text-slate-900">{v}</span>
   </div>
 );
-

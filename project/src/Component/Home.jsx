@@ -33,38 +33,50 @@ const formatCurrency = (amount = 0) =>
     maximumFractionDigits: 0,
   }).format(Number(amount) || 0);
 
-const getReceivedAmount = (invoice) => {
-  const total = Number(invoice?.total || 0);
-  const refunded = Number(invoice?.refundedAmount || 0);
-  const status = String(invoice?.status || "").toLowerCase();
+const isDraftInvoice = (invoice) =>
+  String(invoice?.status || "")
+    .trim()
+    .toLowerCase() === "draft";
 
-  if (
-    status === "paid" ||
-    status === "partially refunded" ||
-    status === "refunded"
-  ) {
-    return Math.max(0, total - refunded);
+const getPaidAmount = (invoice) => {
+  if (isDraftInvoice(invoice)) return 0;
+
+  const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
+
+  if (payments.length) {
+    return payments.reduce(
+      (sum, payment) => sum + Math.max(0, Number(payment?.amount) || 0),
+      0,
+    );
+  }
+
+  const recordedPaid = Number(invoice?.paidAmount);
+  if (Number.isFinite(recordedPaid) && recordedPaid > 0) return recordedPaid;
+
+  const status = String(invoice?.status || "")
+    .trim()
+    .toLowerCase();
+  if (["paid", "refunded", "partially refunded"].includes(status)) {
+    return Number(invoice?.total || 0);
   }
 
   return 0;
 };
 
-const getOutstandingAmount = (invoice) => {
-  const total = Number(invoice?.total || 0);
-  const refunded = Number(invoice?.refundedAmount || 0);
-  const status = String(invoice?.status || "").toLowerCase();
+const getReceivedAmount = (invoice) =>
+  Math.max(
+    0,
+    getPaidAmount(invoice) - Math.max(0, Number(invoice?.refundedAmount) || 0),
+  );
 
-  if (
-    status === "unpaid" ||
-    status === "pending" ||
-    status === "overdue" ||
-    status === "partial"
-  ) {
-    return Math.max(0, total - refunded);
-  }
+const getOutstandingAmount = (invoice) =>
+  isDraftInvoice(invoice)
+    ? 0
+    : Math.max(0, Number(invoice?.total || 0) - getPaidAmount(invoice));
 
-  return 0;
-};
+const getExpenseTotal = (expense) =>
+  Math.max(0, Number(expense?.amount || 0)) +
+  Math.max(0, Number(expense?.gst || 0));
 
 function StatCard({ title, value, description, icon: Icon, iconColor }) {
   return (
@@ -137,8 +149,10 @@ export default function Home() {
         ? await hostingResponse.json()
         : [];
 
-      if (!invoiceResponse.ok && !expenseResponse.ok && !hostingResponse.ok) {
-        throw new Error("Unable to load dashboard data.");
+      if (!invoiceResponse.ok || !expenseResponse.ok || !hostingResponse.ok) {
+        throw new Error(
+          "Unable to load all dashboard data. Please refresh and try again.",
+        );
       }
 
       setInvoices(Array.isArray(invoiceData) ? invoiceData : []);
@@ -162,17 +176,20 @@ export default function Home() {
     );
 
     const invoiceValue = invoices.reduce(
-      (sum, invoice) => sum + Number(invoice?.total || 0),
+      (sum, invoice) =>
+        sum + (isDraftInvoice(invoice) ? 0 : Number(invoice?.total || 0)),
       0,
     );
 
     const refunded = invoices.reduce(
-      (sum, invoice) => sum + Number(invoice?.refundedAmount || 0),
+      (sum, invoice) =>
+        sum +
+        (isDraftInvoice(invoice) ? 0 : Number(invoice?.refundedAmount || 0)),
       0,
     );
 
     const expenseTotal = expenses.reduce(
-      (sum, expense) => sum + Number(expense?.amount || 0),
+      (sum, expense) => sum + getExpenseTotal(expense),
       0,
     );
 
@@ -198,6 +215,7 @@ export default function Home() {
 
     invoices.forEach((invoice) => {
       const status = String(invoice?.status || "").toLowerCase();
+      if (status === "draft") return;
 
       if (status === "paid") {
         paid += 1;
@@ -207,7 +225,8 @@ export default function Home() {
         status === "unpaid" ||
         status === "pending" ||
         status === "overdue" ||
-        status === "partial"
+        status === "partial" ||
+        status === "partially paid"
       ) {
         pending += 1;
       }
@@ -249,17 +268,49 @@ export default function Home() {
     }
 
     invoices.forEach((invoice) => {
-      const date = new Date(invoice?.issue);
+      if (isDraftInvoice(invoice)) return;
 
-      if (Number.isNaN(date.getTime())) {
-        return;
+      const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
+
+      if (payments.length) {
+        payments.forEach((payment) => {
+          const date = new Date(
+            payment?.date || invoice?.issue || invoice?.createdAt,
+          );
+          if (Number.isNaN(date.getTime())) return;
+          const key = `${date.getFullYear()}-${date.getMonth()}`;
+          const month = months.find((item) => item.key === key);
+          if (month) month.revenue += Math.max(0, Number(payment?.amount) || 0);
+        });
+      } else {
+        const date = new Date(invoice?.issue || invoice?.createdAt);
+        if (!Number.isNaN(date.getTime())) {
+          const key = `${date.getFullYear()}-${date.getMonth()}`;
+          const month = months.find((item) => item.key === key);
+          if (month) month.revenue += getPaidAmount(invoice);
+        }
       }
 
-      const key = `${date.getFullYear()}-${date.getMonth()}`;
-      const month = months.find((item) => item.key === key);
-
-      if (month) {
-        month.revenue += getReceivedAmount(invoice);
+      const refunds = Array.isArray(invoice?.refunds) ? invoice.refunds : [];
+      if (refunds.length) {
+        refunds.forEach((refund) => {
+          const date = new Date(
+            refund?.date || invoice?.updatedAt || invoice?.issue,
+          );
+          if (Number.isNaN(date.getTime())) return;
+          const key = `${date.getFullYear()}-${date.getMonth()}`;
+          const month = months.find((item) => item.key === key);
+          if (month) month.revenue -= Math.max(0, Number(refund?.amount) || 0);
+        });
+      } else if (Number(invoice?.refundedAmount || 0) > 0) {
+        const date = new Date(
+          invoice?.updatedAt || invoice?.issue || invoice?.createdAt,
+        );
+        if (!Number.isNaN(date.getTime())) {
+          const key = `${date.getFullYear()}-${date.getMonth()}`;
+          const month = months.find((item) => item.key === key);
+          if (month) month.revenue -= Number(invoice.refundedAmount || 0);
+        }
       }
     });
 
@@ -274,7 +325,7 @@ export default function Home() {
       const month = months.find((item) => item.key === key);
 
       if (month) {
-        month.expense += Number(expense?.amount || 0);
+        month.expense += getExpenseTotal(expense);
       }
     });
 

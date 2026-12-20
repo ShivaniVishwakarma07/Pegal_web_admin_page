@@ -532,9 +532,23 @@ const sumPayments = (invoice) =>
     (invoice.payments || []).reduce((s, p) => s + Number(p.amount || 0), 0),
   );
 
+const getPaidAmount = (invoice) => {
+  const recordedPayments = sumPayments(invoice);
+  if (recordedPayments > 0) return recordedPayments;
+
+  const legacyPaidAmount = round2(invoice.paidAmount);
+  if (legacyPaidAmount > 0) return legacyPaidAmount;
+
+  if (["Paid", "Refunded", "Partially Refunded"].includes(invoice.status)) {
+    return round2(invoice.total);
+  }
+
+  return 0;
+};
+
 const syncStatus = (invoice) => {
   if (["Refunded", "Partially Refunded"].includes(invoice.status)) return;
-  const paid = sumPayments(invoice);
+  const paid = getPaidAmount(invoice);
   const total = round2(invoice.total);
   if (paid > 0 && paid >= total) invoice.status = "Paid";
   else if (paid > 0) invoice.status = "Partially paid";
@@ -773,21 +787,17 @@ router.get("/client/:clientId/financials", async (req, res) => {
     const { clientId } = req.params;
 
     if (!isValidId(clientId)) {
-      return res.status(400).json({
-        message: "Invalid client ID",
-      });
+      return res.status(400).json({ message: "Invalid client ID" });
     }
 
-    const invoices = await Invoice.find({
-      "client.clientId": clientId,
-    });
+    const [invoices, projects] = await Promise.all([
+      Invoice.find({ "client.clientId": clientId }),
+      Project.find({ clientId }).select("_id"),
+    ]);
 
+    const projectIds = projects.map((project) => project._id);
     const expenses = await Expense.find({
-      clientId,
-    });
-
-    const projects = await Project.find({
-      clientId,
+      $or: [{ clientId }, { clientId: null, projectId: { $in: projectIds } }],
     });
 
     let totalProjectRevenue = 0;
@@ -796,55 +806,42 @@ router.get("/client/:clientId/financials", async (req, res) => {
     let pendingPayments = 0;
 
     invoices.forEach((invoice) => {
-      const total = Number(invoice.total || 0);
-      const refunded = Number(invoice.refundedAmount || 0);
+      if (
+        String(invoice.status || "")
+          .trim()
+          .toLowerCase() === "draft"
+      )
+        return;
+
+      const total = round2(invoice.total);
+      const paid = Math.min(total, getPaidAmount(invoice));
+      const refunded = Math.min(paid, round2(invoice.refundedAmount));
 
       totalProjectRevenue += total;
+      totalReceived += Math.max(0, paid - refunded);
       totalRefunded += refunded;
-
-      const received = Math.max(0, total - refunded);
-
-      if (
-        invoice.status === "Paid" ||
-        invoice.status === "Partially Refunded" ||
-        invoice.status === "Refunded"
-      ) {
-        totalReceived += received;
-      }
-
-      if (
-        invoice.status === "Unpaid" ||
-        invoice.status === "Pending" ||
-        invoice.status === "Overdue"
-      ) {
-        pendingPayments += received;
-      }
+      pendingPayments += Math.max(0, total - paid);
     });
 
     const totalExpenses = expenses.reduce(
-      (sum, expense) => sum + Number(expense.amount || 0),
+      (sum, expense) => sum + round2(expense.amount) + round2(expense.gst),
       0,
     );
 
-    const netProfit = totalReceived - totalExpenses;
-
     res.json({
       clientId,
-      totalProjectRevenue,
-      totalReceived,
-      totalRefunded,
-      totalExpenses,
-      netProfit,
-      pendingPayments,
+      totalProjectRevenue: round2(totalProjectRevenue),
+      totalReceived: round2(totalReceived),
+      totalRefunded: round2(totalRefunded),
+      totalExpenses: round2(totalExpenses),
+      netProfit: round2(totalReceived - totalExpenses),
+      pendingPayments: round2(pendingPayments),
       invoiceCount: invoices.length,
       projectCount: projects.length,
     });
   } catch (error) {
     console.error("Client financials error:", error);
-
-    res.status(500).json({
-      message: error.message,
-    });
+    res.status(500).json({ message: error.message });
   }
 });
 
@@ -958,10 +955,7 @@ router.post("/:id/payment", async (req, res) => {
       });
     }
 
-    const alreadyPaid = (invoice.payments || []).reduce(
-      (sum, payment) => sum + Number(payment.amount || 0),
-      0,
-    );
+    const alreadyPaid = getPaidAmount(invoice);
 
     const remaining = Math.max(0, Number(invoice.total || 0) - alreadyPaid);
 
@@ -1058,8 +1052,9 @@ router.post("/:id/refund", async (req, res) => {
       });
     }
 
-    const alreadyRefunded = Number(invoice.refundedAmount || 0);
-    const refundableAmount = Number(invoice.total || 0) - alreadyRefunded;
+    const alreadyRefunded = round2(invoice.refundedAmount);
+    const alreadyPaid = Math.min(round2(invoice.total), getPaidAmount(invoice));
+    const refundableAmount = Math.max(0, alreadyPaid - alreadyRefunded);
 
     if (refundableAmount <= 0) {
       return res.status(400).json({
@@ -1081,8 +1076,8 @@ router.post("/:id/refund", async (req, res) => {
 
     invoice.refundedAmount = alreadyRefunded + refundAmount;
 
-    if (invoice.refundedAmount >= invoice.total) {
-      invoice.refundedAmount = invoice.total;
+    if (invoice.refundedAmount >= round2(invoice.total)) {
+      invoice.refundedAmount = round2(invoice.total);
       invoice.status = "Refunded";
     } else {
       invoice.status = "Partially Refunded";
