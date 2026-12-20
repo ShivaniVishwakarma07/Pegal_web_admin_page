@@ -740,16 +740,7 @@ router.delete("/:id", async (req, res) => {
       });
     }
 
-    if (
-      invoice.status !== "Unpaid" ||
-      Number(invoice.refundedAmount || 0) > 0 ||
-      (invoice.refunds && invoice.refunds.length > 0)
-    ) {
-      return res.status(400).json({
-        message: "Only unpaid invoices without refunds can be deleted.",
-      });
-    }
-
+    // Any status (Unpaid, Partially Paid, Paid) can be deleted.
     await Invoice.findByIdAndDelete(req.params.id);
 
     res.status(200).json({

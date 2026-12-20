@@ -4577,15 +4577,12 @@ export default function Invoice({ onSave }) {
       return flash("err", "Save the invoice before deleting it.");
     }
 
-    if (meta.status !== "Unpaid" || refunds.length > 0) {
-      return flash(
-        "err",
-        "Only unpaid invoices without refunds can be deleted.",
-      );
-    }
+    const hasMoney = payments.length > 0 || refunds.length > 0;
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete invoice ${meta.number}?`,
+      hasMoney
+        ? `Invoice ${meta.number} is ${meta.status} and has payment records. Deleting it will permanently remove the invoice and its payment history. Continue?`
+        : `Are you sure you want to delete invoice ${meta.number}?`,
     );
 
     if (!confirmed) return;
@@ -4961,9 +4958,7 @@ ${business.name}`;
             {savedInvoiceId && (
               <button
                 onClick={deleteInvoice}
-                disabled={
-                  deleting || meta.status !== "Unpaid" || refunds.length > 0
-                }
+                disabled={deleting}
                 className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Trash2 size={16} />
