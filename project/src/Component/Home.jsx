@@ -724,7 +724,7 @@ export default function Home() {
     });
 
     setDetail({
-      title: "Total revenue",
+      title: "Revenue Received",
       subtitle: "Every payment received, minus refunds.",
       sections: [
         {
@@ -742,7 +742,7 @@ export default function Home() {
 
   const openExpenses = () => {
     setDetail({
-      title: "Total expenses",
+      title: "Total Expenses",
       subtitle: "All recorded expenses, GST included.",
       sections: [
         {
@@ -760,12 +760,12 @@ export default function Home() {
 
   const openProfit = () => {
     setDetail({
-      title: "Net profit",
+      title: "Net Profit",
       subtitle: "Revenue received minus expenses.",
       summary: [
         { label: "Revenue received", value: formatCurrency(totals.revenue) },
         { label: "Expenses", value: formatCurrency(totals.expenseTotal) },
-        { label: "Net profit", value: formatCurrency(totals.profit) },
+        { label: "Net Profit", value: formatCurrency(totals.profit) },
       ],
       actions: [
         { label: "View revenue details", onClick: openRevenue },
@@ -1073,27 +1073,27 @@ export default function Home() {
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
-            title="Total revenue"
+            title="Revenue Received"
             value={formatCurrency(totals.revenue)}
-            description={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} recorded`}
+            description={`From ${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`}
             icon={IndianRupee}
             iconColor="bg-blue-50 text-blue-600"
             onClick={openRevenue}
           />
 
           <StatCard
-            title="Total expenses"
+            title="Total Expenses"
             value={formatCurrency(totals.expenseTotal)}
-            description={`${expenses.length} expense${expenses.length === 1 ? "" : "s"} recorded`}
+            description={`From ${expenses.length} expense${expenses.length === 1 ? "" : "s"}`}
             icon={CreditCard}
             iconColor="bg-orange-50 text-orange-600"
             onClick={openExpenses}
           />
 
           <StatCard
-            title="Net profit"
+            title="Net Profit"
             value={formatCurrency(totals.profit)}
-            description="Revenue received minus expenses"
+            description="Profit after expenses"
             icon={TrendingUp}
             iconColor="bg-emerald-50 text-emerald-600"
             onClick={openProfit}
